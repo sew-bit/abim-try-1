@@ -1,0 +1,1668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CHRONOS</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+@font-face { font-family:'Bebas Neue'; src:local('Bebas Neue'); }
+:root {
+  --bg:#07080f; --border:rgba(255,255,255,0.08);
+  --amber:#ffb800; --red:#ff5566; --green:#00e676; --blue:#00b4d8;
+  --purple:#bf5af2; --teal:#20c997;
+  --glass-blur:blur(20px) saturate(160%);
+  --radius-md:12px; --radius-sm:8px;
+  --card-bg:rgba(255,255,255,0.03); --sb-width:272px;
+}
+* { -webkit-user-drag:none; box-sizing:border-box; outline:none; -webkit-tap-highlight-color:transparent; }
+body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:#fff; margin:0; height:100vh; overflow:hidden; user-select:none; display:flex; flex-direction:column; }
+
+/* === HEADER === */
+header { display:flex; align-items:center; gap:9px; padding:0 13px; height:54px; border-bottom:1px solid var(--border); background:rgba(8,9,18,0.96); backdrop-filter:var(--glass-blur); z-index:1100; flex-shrink:0; }
+.logo-wrap { display:flex; flex-direction:column; line-height:1; }
+.logo { font-family:'Bebas Neue',sans-serif; font-size:clamp(16px,2.2vw,21px); letter-spacing:4px; color:var(--amber); }
+.logo-sub { font-size:6.5px; letter-spacing:3px; opacity:0.4; color:var(--amber); text-transform:uppercase; }
+
+/* Momentum score in header (replaces streak) */
+.momentum-pill { display:flex; align-items:center; gap:5px; background:rgba(0,180,216,0.1); padding:4px 10px; border-radius:18px; border:1px solid rgba(0,180,216,0.25); cursor:default; white-space:nowrap; }
+.momentum-val { font-family:'Bebas Neue',monospace; font-size:19px; color:var(--blue); letter-spacing:1px; line-height:1; }
+.momentum-arrow { font-size:14px; }
+.momentum-lbl { font-size:7px; opacity:0.55; text-transform:uppercase; letter-spacing:1px; color:var(--blue); }
+
+/* Week hours (replaces countdown in header) */
+.week-stat { display:flex; flex-direction:column; align-items:center; background:rgba(255,184,0,0.08); border:1px solid rgba(255,184,0,0.2); border-radius:10px; padding:4px 10px; flex-shrink:0; }
+.week-stat-v { font-family:'Bebas Neue',monospace; font-size:20px; color:var(--amber); letter-spacing:1px; line-height:1; }
+.week-stat-l { font-size:6.5px; opacity:0.5; text-transform:uppercase; letter-spacing:1px; color:var(--amber); }
+
+/* Exam date — subtle, click to reveal */
+.exam-pill { display:flex; flex-direction:column; align-items:center; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:9px; padding:4px 9px; cursor:pointer; flex-shrink:0; transition:0.2s; }
+.exam-pill:hover { border-color:rgba(255,85,102,0.35); }
+.exam-pill-val { font-family:'Bebas Neue',monospace; font-size:18px; color:rgba(255,255,255,0.45); letter-spacing:1px; line-height:1; transition:0.3s; }
+.exam-pill-val.revealed { color:var(--red); }
+.exam-pill-lbl { font-size:6.5px; opacity:0.35; text-transform:uppercase; letter-spacing:1px; }
+
+.hstats { display:flex; gap:10px; }
+.hs-v { font-family:monospace; font-size:14px; color:var(--amber); font-weight:bold; }
+.hs-l { font-size:7px; opacity:0.45; text-transform:uppercase; }
+.btn { padding:6px 11px; border-radius:var(--radius-sm); background:rgba(255,255,255,0.05); color:#fff; cursor:pointer; font-size:10px; font-weight:bold; border:1px solid transparent; transition:0.15s; text-transform:uppercase; white-space:nowrap; }
+.btn:hover { border-color:var(--amber); color:var(--amber); }
+.btn.active { background:var(--amber); color:#000; }
+.btn.pri { background:var(--amber); color:#000; border:none; }
+.btn.danger { color:var(--red); }
+.btn.danger:hover { border-color:var(--red); }
+
+/* === LAYOUT === */
+.app { display:flex; flex:1; overflow:hidden; position:relative; width:100%; }
+.sidebar { width:var(--sb-width); border-right:1px solid var(--border); background:rgba(7,8,16,0.98); display:flex; flex-direction:column; transition:transform 0.3s cubic-bezier(0.4,0,0.2,1); z-index:1000; flex-shrink:0; }
+.sidebar-scrollable { flex:1; overflow-y:auto; padding:12px; scrollbar-width:thin; }
+.sidebar-bottom { padding:10px; border-top:1px solid var(--border); background:rgba(0,0,0,0.3); }
+@media (max-width:1024px) {
+  :root { --sb-width:242px; }
+  .sidebar { position:absolute; left:0; top:0; bottom:0; transform:translateX(-100%); }
+  .sidebar.open { transform:translateX(0); box-shadow:20px 0 50px rgba(0,0,0,0.6); }
+  .menu-toggle { display:block !important; }
+}
+.menu-toggle { display:none; width:34px; height:34px; border-radius:7px; background:var(--card-bg); border:1px solid var(--border); color:var(--amber); cursor:pointer; font-size:15px; flex-shrink:0; }
+.sb-ttl { font-size:8px; color:var(--amber); text-transform:uppercase; letter-spacing:2px; margin-bottom:6px; font-weight:bold; opacity:0.75; }
+hr.div { border:none; border-top:1px solid var(--border); margin:9px 0; }
+
+/* === SIDEBAR PALETTE === */
+.cat-btn { display:flex; align-items:center; gap:7px; padding:6px 8px; border-radius:7px; background:var(--card-bg); border:1px solid var(--border); margin-bottom:4px; cursor:pointer; transition:0.12s; }
+.cat-btn:hover { background:rgba(255,255,255,0.05); }
+.cat-btn.active { border-color:var(--amber); background:rgba(255,184,0,0.1); }
+.cb-sw { width:10px; height:10px; border-radius:3px; flex-shrink:0; }
+.cat-stats-mini { margin-left:auto; text-align:right; font-family:monospace; font-size:7px; opacity:0.45; line-height:1.4; }
+
+/* === MOMENTUM WIDGET (replaces ON TRACK/OFF TRACK) === */
+.momentum-widget { border-radius:9px; padding:10px; margin-top:8px; }
+.direction-badge { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border-radius:6px; font-size:9px; font-weight:bold; margin-top:4px; }
+.dir-up   { background:rgba(0,230,118,0.15); color:var(--green); border:1px solid rgba(0,230,118,0.3); }
+.dir-flat { background:rgba(0,180,216,0.15); color:var(--blue);  border:1px solid rgba(0,180,216,0.3); }
+.dir-down { background:rgba(255,184,0,0.12); color:var(--amber); border:1px solid rgba(255,184,0,0.25); }
+.goal-progress-bg { height:4px; background:rgba(255,255,255,0.06); border-radius:2px; margin:5px 0; overflow:hidden; }
+.goal-progress-fill { height:100%; width:0%; transition:0.5s; box-shadow:0 0 8px var(--blue); }
+.goal-stat { display:flex; justify-content:space-between; font-size:9px; font-weight:bold; }
+.sb-widget { background:var(--card-bg); border:1px solid var(--border); border-radius:9px; padding:9px; margin-top:7px; }
+
+/* === TODAY GOALS === */
+.goal-input { background:transparent; border:none; border-bottom:1px solid rgba(255,255,255,0.08); color:rgba(255,255,255,0.7); font-size:9px; width:100%; padding:3px 0; margin-bottom:5px; font-family:inherit; transition:0.12s; }
+.goal-input::placeholder { color:rgba(255,255,255,0.18); }
+.goal-input:focus { border-bottom-color:var(--amber); color:#fff; }
+
+/* === SLIDERS === */
+.conf-slider { -webkit-appearance:none; width:100%; height:3px; background:rgba(255,255,255,0.1); border-radius:2px; outline:none; cursor:pointer; }
+.conf-slider::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:12px; border-radius:50%; background:var(--amber); cursor:pointer; }
+.conf-slider.blue::-webkit-slider-thumb { background:var(--blue); }
+
+/* === MAIN CONTENT === */
+.content { flex:1; display:flex; flex-direction:column; background:radial-gradient(circle at 75% 10%, #111426, #07080f); overflow:hidden; }
+.tab-bar { display:flex; padding:0 10px; background:rgba(0,0,0,0.45); border-bottom:1px solid var(--border); overflow-x:auto; flex-shrink:0; align-items:center; scrollbar-width:none; }
+.tab-bar::-webkit-scrollbar { display:none; }
+.tab { padding:14px 10px; font-size:8px; color:rgba(255,255,255,0.3); cursor:pointer; font-weight:bold; text-transform:uppercase; letter-spacing:1px; white-space:nowrap; border-bottom:2px solid transparent; transition:0.12s; }
+.tab.active { color:var(--amber); border-bottom-color:var(--amber); }
+.tab:hover { color:rgba(255,255,255,0.65); }
+.panel { display:none; flex:1; overflow-y:auto; padding:clamp(12px,2.5vw,20px); padding-bottom:88px; box-sizing:border-box; }
+.panel.active { display:block; }
+
+/* === DAY GRID === */
+.day-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px,1fr)); gap:5px; }
+.big-block { height:clamp(52px,7vh,65px); background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius-sm); position:relative; overflow:hidden; display:flex; flex-direction:column; }
+@keyframes breathingGlow { 0%,100% { border-color:var(--amber); box-shadow:0 0 5px rgba(255,184,0,0.1); } 50% { border-color:rgba(255,220,100,0.9); box-shadow:0 0 14px rgba(255,184,0,0.28); } }
+.is-current { border:2px solid var(--amber) !important; animation:breathingGlow 2.5s infinite ease-in-out; z-index:10; }
+.temporal-anchor { position:absolute; top:0; bottom:0; width:2px; background:var(--blue); z-index:100; pointer-events:none; transition:left 1s linear; box-shadow:0 0 6px var(--blue); opacity:0.85; }
+.bb-half,.bb-full { flex:1; width:100%; display:flex; align-items:center; justify-content:center; font-size:14px; position:relative; border-bottom:1px solid rgba(255,255,255,0.02); }
+.block-time { position:absolute; top:2px; left:5px; font-size:7px; opacity:0.28; font-family:monospace; pointer-events:none; z-index:5; }
+.split-btn { position:absolute; bottom:2px; left:2px; width:16px; height:16px; background:rgba(0,0,0,0.75); border:1px solid rgba(255,255,255,0.1); border-radius:4px; color:rgba(255,255,255,0.35); font-size:8px; display:flex; align-items:center; justify-content:center; z-index:20; cursor:pointer; }
+.bp-indicator-line { position:absolute; left:0; top:0; width:3px; height:100%; z-index:2; opacity:0.5; pointer-events:none; }
+.ghost-icon { opacity:0.08; filter:grayscale(1); font-size:14px; pointer-events:none; }
+
+/* Mismatch: shown only in review mode, amber instead of red */
+.mismatch-indicator { position:absolute; top:3px; right:3px; width:5px; height:5px; background:rgba(255,184,0,0.7); border-radius:50%; z-index:10; pointer-events:none; }
+.match-reward { position:absolute; bottom:2px; right:3px; font-size:8px; color:var(--green); font-weight:bold; z-index:10; pointer-events:none; }
+
+/* === WEEKLY === */
+.weekly-view-scroll { display:flex; gap:5px; overflow-x:auto; padding-bottom:15px; }
+.weekly-col { min-width:110px; flex:1; }
+
+/* === BLUEPRINT DAY BUTTONS === */
+.bp-day-row { display:flex; gap:3px; flex-wrap:wrap; margin-bottom:10px; }
+.bp-day-btn { padding:5px 10px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--border); color:rgba(255,255,255,0.4); font-size:8.5px; font-weight:bold; text-transform:uppercase; cursor:pointer; transition:0.12s; }
+.bp-day-btn:hover { border-color:rgba(255,184,0,0.45); color:var(--amber); }
+.bp-day-btn.active { background:var(--amber); color:#000; border-color:var(--amber); }
+.bp-day-btn.recovery-btn { border-color:rgba(32,201,151,0.35); color:rgba(32,201,151,0.6); }
+.bp-day-btn.recovery-btn.active { background:var(--teal); color:#000; border-color:var(--teal); }
+
+/* === ANALYSIS CARDS === */
+.metric-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(148px,1fr)); gap:8px; margin-bottom:12px; }
+.metric-card { background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius-md); padding:11px 13px; position:relative; }
+.metric-big { font-family:monospace; font-size:22px; font-weight:bold; color:var(--amber); }
+.pill-legend { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+.pill { padding:3px 7px; border-radius:13px; font-size:8px; font-weight:bold; border:1px solid transparent; cursor:pointer; opacity:0.4; transition:0.12s; color:#fff; }
+.pill.active { opacity:1; border-color:rgba(255,255,255,0.3); color:#000; }
+.adhd-badge { position:absolute; top:6px; right:6px; font-size:6.5px; padding:2px 4px; border-radius:3px; background:var(--purple); color:#fff; text-transform:uppercase; }
+
+/* === CAT EDITOR === */
+.cat-editor-row { display:grid; grid-template-columns:36px 1fr 82px 76px 50px 34px; gap:4px; align-items:center; background:var(--card-bg); padding:7px; border-radius:7px; margin-bottom:5px; }
+.cat-input { background:transparent; border:1px solid var(--border); color:#fff; padding:5px; border-radius:4px; font-size:11px; width:100%; }
+
+/* === LOG === */
+.log-row { display:flex; gap:12px; margin-bottom:12px; align-items:flex-end; }
+.log-item { flex:1; }
+.log-item label { display:block; font-size:8px; text-transform:uppercase; opacity:0.45; margin-bottom:4px; color:var(--amber); }
+.log-disp { text-align:center; font-family:monospace; font-size:18px; margin-top:3px; }
+
+/* === QUICK BAR === */
+.quick-bar { position:fixed; bottom:0; left:0; right:0; z-index:2000; background:rgba(6,7,14,0.98); border-top:1px solid var(--border); backdrop-filter:var(--glass-blur); display:flex; overflow-x:auto; scrollbar-width:none; }
+.quick-bar::-webkit-scrollbar { display:none; }
+.qb-btn { flex:1; min-width:58px; padding:7px 3px 10px; display:flex; flex-direction:column; align-items:center; gap:2px; cursor:pointer; border-right:1px solid var(--border); font-size:15px; transition:0.1s; background:transparent; border-top:3px solid transparent; border-bottom:none; border-left:none; color:rgba(255,255,255,0.3); }
+.qb-btn:last-child { border-right:none; }
+.qb-btn:hover { background:rgba(255,255,255,0.04); color:rgba(255,255,255,0.75); }
+.qb-btn.qb-active { background:rgba(255,184,0,0.1); color:var(--amber); border-top-color:var(--amber); }
+.qb-fill { background:rgba(0,180,216,0.07) !important; color:var(--blue) !important; border-top-color:var(--blue) !important; }
+.qb-lbl { font-size:5.5px; text-transform:uppercase; letter-spacing:0.4px; font-weight:bold; }
+
+/* === ONE BLOCK OVERLAY (renamed from Panic) === */
+.oneblock-overlay { display:none; position:fixed; inset:0; z-index:3000; background:rgba(5,6,12,0.99); flex-direction:column; align-items:center; justify-content:center; padding:28px 22px; }
+.oneblock-overlay.open { display:flex; }
+.ob-title { font-family:'Bebas Neue',sans-serif; font-size:40px; color:var(--blue); letter-spacing:5px; text-align:center; margin-bottom:3px; }
+.ob-sub { font-size:9.5px; opacity:0.35; text-align:center; margin-bottom:22px; letter-spacing:1px; }
+.ob-block { background:linear-gradient(135deg,rgba(0,180,216,0.1),rgba(0,180,216,0.03)); border:1px solid rgba(0,180,216,0.3); border-radius:14px; padding:20px 26px; text-align:center; margin-bottom:14px; width:100%; max-width:360px; }
+.ob-hour { font-family:'Bebas Neue',sans-serif; font-size:40px; color:var(--blue); letter-spacing:3px; }
+.ob-cat { font-size:10.5px; opacity:0.55; margin-top:3px; }
+.ob-next { font-size:8.5px; opacity:0.3; margin-top:5px; }
+
+/* Focus timer (inside ONE BLOCK) */
+.ob-timer { font-family:'Bebas Neue',monospace; font-size:52px; color:#fff; letter-spacing:4px; margin:6px 0; }
+.ob-timer.running { color:var(--green); }
+.ob-timer-lbl { font-size:7px; opacity:0.3; text-transform:uppercase; letter-spacing:2px; }
+
+.ob-start-btn { background:var(--blue); color:#000; font-size:13px; font-weight:bold; padding:13px 30px; border-radius:9px; cursor:pointer; border:none; letter-spacing:2px; text-transform:uppercase; width:100%; max-width:360px; transition:0.15s; }
+.ob-start-btn:hover { filter:brightness(1.12); }
+.ob-stop-btn { background:transparent; color:rgba(255,255,255,0.4); border:1px solid rgba(255,255,255,0.12); font-size:10px; padding:8px 22px; border-radius:7px; cursor:pointer; margin-top:8px; letter-spacing:1px; text-transform:uppercase; }
+.ob-close { position:absolute; top:14px; right:14px; background:transparent; border:1px solid var(--border); color:rgba(255,255,255,0.4); padding:5px 10px; border-radius:7px; cursor:pointer; font-size:9px; }
+.ob-msg { font-size:8.5px; opacity:0.2; margin-top:12px; text-align:center; font-style:italic; max-width:280px; }
+
+/* === REVIEW MODE BANNER === */
+.review-bar { display:flex; align-items:center; gap:8px; background:rgba(32,201,151,0.07); border:1px solid rgba(32,201,151,0.2); border-radius:8px; padding:7px 11px; margin-bottom:11px; font-size:9px; }
+.review-score { font-family:monospace; font-size:18px; font-weight:bold; margin-left:auto; }
+
+/* === TOAST === */
+.toast { position:fixed; bottom:80px; left:50%; transform:translateX(-50%) translateY(20px); background:rgba(0,180,216,0.15); border:1px solid rgba(0,180,216,0.4); color:var(--blue); padding:8px 18px; border-radius:20px; font-size:10px; font-weight:bold; z-index:4000; opacity:0; transition:opacity 0.3s, transform 0.3s; pointer-events:none; white-space:nowrap; }
+.toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* === WEEKLY INSIGHT CARDS === */
+.week-insight-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+.insight-card { background:var(--card-bg); border:1px solid var(--border); border-radius:10px; padding:12px; }
+.insight-big { font-family:'Bebas Neue',sans-serif; font-size:32px; letter-spacing:2px; line-height:1; }
+.insight-lbl { font-size:8px; opacity:0.4; text-transform:uppercase; letter-spacing:1px; margin-top:3px; }
+.insight-sub { font-size:9px; opacity:0.55; margin-top:4px; }
+
+/* === FOCUS RATING ROW === */
+.focus-rating { display:flex; gap:5px; margin-top:6px; }
+.fr-btn { flex:1; padding:5px 3px; border-radius:6px; background:rgba(255,255,255,0.03); border:1px solid var(--border); font-size:8.5px; cursor:pointer; text-align:center; transition:0.12s; color:rgba(255,255,255,0.35); }
+.fr-btn:hover { border-color:rgba(255,184,0,0.4); color:var(--amber); }
+.fr-btn.rated { background:rgba(0,180,216,0.15); border-color:var(--blue); color:var(--blue); font-weight:bold; }
+</style>
+</head>
+<body>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- ONE BLOCK OVERLAY (was Panic Mode) -->
+<div class="oneblock-overlay" id="ob-overlay">
+  <button class="ob-close" onclick="closeOneBlock()">✕ Close</button>
+  <div class="ob-title">ONE BLOCK</div>
+  <div class="ob-sub">One hour. That's the only decision.</div>
+  <div class="ob-block">
+    <div class="ob-hour" id="ob-hour-disp">7:00 – 8:00</div>
+    <div class="ob-cat" id="ob-cat-txt">Deep Study</div>
+    <div class="ob-next" id="ob-next-txt"></div>
+    <div class="ob-timer-lbl" id="ob-timer-lbl" style="margin-top:12px;">Focus timer</div>
+    <div class="ob-timer" id="ob-timer">60:00</div>
+  </div>
+  <button class="ob-start-btn" id="ob-start-btn" onclick="obStartStudy()">▶ START THIS BLOCK</button>
+  <button class="ob-stop-btn" id="ob-stop-btn" style="display:none;" onclick="obStopTimer()">■ Stop timer</button>
+  <div class="ob-msg" id="ob-msg-txt">You don't need motivation. You need one decision.</div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <button class="menu-toggle" onclick="toggleSidebar()">☰</button>
+  <div class="logo-wrap"><div class="logo">CHRONOS</div><div class="logo-sub">Time Tracker</div></div>
+
+  <!-- Momentum pill (replaces streak flame) -->
+  <div class="momentum-pill" title="7-day momentum score">
+    <div>
+      <div style="display:flex;align-items:baseline;gap:4px;">
+        <span class="momentum-val" id="hdr-momentum">--</span>
+        <span class="momentum-arrow" id="hdr-arrow">→</span>
+      </div>
+      <div class="momentum-lbl">Momentum</div>
+    </div>
+  </div>
+
+  <!-- Week hours (forward-looking, not threatening) -->
+  <div class="week-stat">
+    <div class="week-stat-v" id="hdr-week-hrs">0h</div>
+    <div class="week-stat-l">This Week</div>
+  </div>
+
+  <!-- Exam countdown: hidden until tapped -->
+  <div class="exam-pill" onclick="toggleExamReveal()" title="Tap to reveal exam date">
+    <div class="exam-pill-val" id="exam-cd-hdr">D-?</div>
+    <div class="exam-pill-lbl">Exam</div>
+  </div>
+
+  <div class="hstats">
+    <div class="hs"><div class="hs-v" id="hs-hrs">0</div><div class="hs-l">Total Hrs</div></div>
+    <div class="hs"><div class="hs-v" id="hs-days">0</div><div class="hs-l">Days</div></div>
+  </div>
+
+  <div style="margin-left:auto; display:flex; gap:5px; flex-shrink:0;">
+    <button class="btn" style="background:rgba(0,180,216,0.12); border-color:rgba(0,180,216,0.3); color:var(--blue);" onclick="openOneBlock()">ONE BLOCK</button>
+    <input type="file" id="import-file-input" style="display:none" onchange="handleImport(event)">
+    <button class="btn" onclick="importDataTrigger()">Imp</button>
+    <button class="btn" onclick="exportData()">Exp</button>
+    <button class="btn danger" onclick="fullReset()">Rst</button>
+  </div>
+</header>
+
+<!-- APP -->
+<div class="app">
+
+<!-- SIDEBAR -->
+<div class="sidebar" id="main-sidebar">
+  <div class="sidebar-scrollable">
+
+    <div class="sb-ttl">Paint Category</div>
+    <div id="cat-pal"></div>
+
+    <hr class="div">
+
+    <div class="sb-ttl">3 Things Today</div>
+    <input class="goal-input" id="goal-1" placeholder="1. Today's priority" onchange="saveGoals()">
+    <input class="goal-input" id="goal-2" placeholder="2. Second goal" onchange="saveGoals()">
+    <input class="goal-input" id="goal-3" placeholder="3. Third goal" onchange="saveGoals()">
+
+    <hr class="div">
+
+    <!-- ADAPTIVE DAILY GOAL (was hardcoded 8h) -->
+    <div class="sb-widget" style="border-color:rgba(0,180,216,0.2);">
+      <div class="goal-stat" style="color:var(--blue);">
+        <span>Today's Goal</span>
+        <span id="goal-countdown-val">— left</span>
+      </div>
+      <div style="font-size:7.5px; opacity:0.35; margin-bottom:4px;" id="goal-basis-txt">Based on your recent average</div>
+      <div class="goal-progress-bg"><div class="goal-progress-fill" id="goal-progress-bar" style="background:var(--blue)"></div></div>
+    </div>
+
+    <!-- DIRECTIONAL MOMENTUM (replaces ON TRACK / OFF TRACK) -->
+    <div class="sb-widget" style="border-color:rgba(0,180,216,0.18); margin-top:6px;">
+      <div class="sb-ttl" style="margin-bottom:4px;">7-Day Momentum</div>
+      <div style="display:flex; align-items:baseline; gap:6px;">
+        <span style="font-family:'Bebas Neue',monospace; font-size:30px; color:var(--blue);" id="sb-momentum-val">--</span>
+        <span style="font-size:10px;" id="sb-momentum-lbl">pts</span>
+      </div>
+      <div class="goal-progress-bg"><div class="goal-progress-fill" id="momentum-bar" style="background:var(--blue)"></div></div>
+      <!-- DIRECTION ARROW — replaces ON TRACK / OFF TRACK -->
+      <div id="direction-badge" class="direction-badge dir-flat">→ Holding steady</div>
+    </div>
+
+    <!-- CONTEXT SWITCHES -->
+    <div class="sb-widget" style="text-align:center; border-color:rgba(255,85,102,0.18); background:rgba(255,85,102,0.03); margin-top:6px;">
+      <div class="sb-ttl" style="color:rgba(255,85,102,0.7);">Context Switches Today</div>
+      <div style="font-size:26px; font-weight:bold; color:var(--red); font-family:monospace;" id="switching-cost-val">0</div>
+      <div style="font-size:7px; opacity:0.35; margin-top:2px;">Lower = deeper focus</div>
+    </div>
+
+    <!-- POST-SESSION FOCUS RATING (new feature) -->
+    <div class="sb-widget" style="margin-top:6px;">
+      <div class="sb-ttl">How was today's focus?</div>
+      <div class="focus-rating">
+        <div class="fr-btn" id="fr-poor"  onclick="rateFocus('poor')">😵 Poor</div>
+        <div class="fr-btn" id="fr-ok"    onclick="rateFocus('ok')">🤔 OK</div>
+        <div class="fr-btn" id="fr-good"  onclick="rateFocus('good')">🎯 Good</div>
+      </div>
+    </div>
+
+  </div>
+  <div class="sidebar-bottom">
+    <div id="countdown-clock" style="font-family:monospace;font-size:8.5px;opacity:0.3;text-align:center;margin-bottom:7px;">00:00:00</div>
+    <button class="btn" style="width:100%; font-size:8.5px; margin-bottom:5px;" onclick="toggleExamDatePicker()">📅 Set / Change Exam Date</button>
+    <div id="exam-date-row" style="display:none;">
+      <input type="date" id="exam-date-input" style="width:100%; background:rgba(255,255,255,0.06); border:1px solid rgba(255,184,0,0.4); color:#fff; border-radius:6px; padding:6px 8px; font-size:11px; box-sizing:border-box;" onchange="applyExamDate()">
+    </div>
+  </div>
+</div>
+
+<!-- CONTENT -->
+<div class="content" onclick="closeSidebarOnMobile()">
+<div class="tab-bar">
+  <div class="tab active" onclick="setTab(event,'day')">Today</div>
+  <div class="tab" onclick="setTab(event,'week')">Week</div>
+  <div class="tab" onclick="setTab(event,'ideal')">Ideal Day</div>
+  <div class="tab" onclick="setTab(event,'cats')">Categories</div>
+  <div class="tab" onclick="setTab(event,'analysis')">Insights</div>
+</div>
+
+<!-- TODAY PANEL -->
+<div class="panel active" id="panel-day">
+  <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+    <button class="btn" onclick="changeDay(-1)">‹</button>
+    <div id="day-label" style="font-size:16px; font-family:'Bebas Neue'; letter-spacing:1px; color:var(--amber);">...</div>
+    <button class="btn" onclick="changeDay(1)">›</button>
+    <button class="btn" onclick="currentDay=new Date(); renderDay();" style="margin-left:auto;">Today</button>
+    <!-- Review mode toggle — mismatch dots only in review -->
+    <button class="btn" id="review-toggle-btn" onclick="toggleReviewMode()" style="font-size:8px;">Review Day</button>
+  </div>
+  <!-- Review summary bar (hidden until review mode) -->
+  <div class="review-bar" id="review-bar" style="display:none;">
+    <span>📋 Review Mode</span>
+    <span style="opacity:0.5;">Blueprint match:</span>
+    <span class="review-score" id="review-score-val" style="color:var(--blue);">0%</span>
+    <span id="review-match-summary" style="opacity:0.45; font-size:8.5px;"></span>
+    <button class="btn" style="margin-left:auto; font-size:8px; padding:4px 8px;" onclick="toggleReviewMode()">✕ Close Review</button>
+  </div>
+  <div style="font-size:8.5px; opacity:0.25; margin-bottom:9px;" id="day-hint">Select category in sidebar or quick bar, then click or drag to paint.</div>
+  <div class="day-grid" id="day-grid"></div>
+</div>
+
+<!-- WEEK PANEL -->
+<div class="panel" id="panel-week">
+  <div style="font-size:8.5px; opacity:0.25; margin-bottom:11px;">Last 7 days. Select category in sidebar or quick bar, then paint.</div>
+  <div class="weekly-view-scroll" id="weekly-view-container"></div>
+</div>
+
+<!-- IDEAL DAY PANEL -->
+<div class="panel" id="panel-ideal">
+  <div style="font-size:8.5px; opacity:0.25; margin-bottom:8px;">Set your ideal schedule per day. Blueprint mismatch only shown when you enter Review Mode on the Today tab.</div>
+  <div class="bp-day-row">
+    <button class="bp-day-btn active" id="bpbtn-mon" onclick="setBPMode('mon')">Mon</button>
+    <button class="bp-day-btn" id="bpbtn-tue" onclick="setBPMode('tue')">Tue</button>
+    <button class="bp-day-btn" id="bpbtn-wed" onclick="setBPMode('wed')">Wed</button>
+    <button class="bp-day-btn" id="bpbtn-thu" onclick="setBPMode('thu')">Thu</button>
+    <button class="bp-day-btn" id="bpbtn-fri" onclick="setBPMode('fri')">Fri</button>
+    <button class="bp-day-btn" id="bpbtn-sat" onclick="setBPMode('sat')">Sat</button>
+    <button class="bp-day-btn" id="bpbtn-sun" onclick="setBPMode('sun')">Sun</button>
+    <button class="bp-day-btn recovery-btn" id="bpbtn-recovery" onclick="setBPMode('recovery')">Recovery</button>
+    <button class="btn" style="margin-left:auto; font-size:8px;" onclick="copyBPToWeekdays()" title="Copy current blueprint to Mon–Fri">Copy → Weekdays</button>
+  </div>
+  <div class="day-grid" id="ideal-grid"></div>
+</div>
+
+<!-- CATEGORIES PANEL -->
+<div class="panel" id="panel-cats">
+  <div style="font-size:8.5px; opacity:0.25; margin-bottom:11px;">High Value (type 2) = counts toward daily goal. Changes apply live to Insights.</div>
+  <div id="cat-manager-list" style="margin-bottom:12px;"></div>
+  <button class="btn pri" style="width:100%" onclick="addCategory()">+ New Category</button>
+</div>
+
+<!-- INSIGHTS PANEL -->
+<div class="panel" id="panel-analysis">
+
+  <!-- CHART FIRST -->
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:5px;">
+    <div class="sb-ttl" style="margin:0;" id="chart-section-lbl">Study Composition — Last 7 Days</div>
+    <div style="display:flex; gap:5px; align-items:center;">
+      <button class="btn" style="padding:3px 9px; font-size:9px;" onclick="shiftChart(1)" title="Expand range back">‹</button>
+      <span id="chart-range-lbl" style="font-size:8px; opacity:0.4; white-space:nowrap;"></span>
+      <button class="btn" style="padding:3px 9px; font-size:9px;" onclick="shiftChart(-1)" title="Compress range" id="chart-next-btn">›</button>
+    </div>
+  </div>
+  <div class="pill-legend" id="chart-pills" style="margin-bottom:6px;"></div>
+  <div id="chart-wrap" style="position:relative; background:rgba(0,0,0,0.2); border:1px solid var(--border); border-radius:var(--radius-md); height:280px; padding:12px; margin-bottom:18px; cursor:grab; user-select:none;">
+    <canvas id="trendChart"></canvas>
+    <div id="chart-drag-hint" style="position:absolute;bottom:6px;right:10px;font-size:7px;opacity:0.2;pointer-events:none;">drag ← → to scroll</div>
+  </div>
+
+  <!-- WEEKLY STATS BELOW -->
+  <div class="sb-ttl" style="font-size:9px;">Weekly Progress — Where You've Come From</div>
+  <div class="week-insight-row">
+    <div class="insight-card">
+      <div class="insight-big" id="wi-total-hrs" style="color:var(--blue);">0h</div>
+      <div class="insight-lbl">This Week</div>
+      <div class="insight-sub" id="wi-vs-last">vs last week: —</div>
+    </div>
+    <div class="insight-card">
+      <div class="insight-big" id="wi-best-day" style="color:var(--amber);">—</div>
+      <div class="insight-lbl">Best Day</div>
+      <div class="insight-sub" id="wi-best-hrs">highest study hrs</div>
+    </div>
+    <div class="insight-card">
+      <div class="insight-big" id="wi-momentum" style="color:var(--blue);">--</div>
+      <div class="insight-lbl">Momentum</div>
+      <div class="insight-sub" id="wi-direction">7-day weighted score</div>
+    </div>
+    <div class="insight-card">
+      <div class="insight-big" id="wi-consistency" style="color:var(--green);">0/7</div>
+      <div class="insight-lbl">Consistency</div>
+      <div class="insight-sub">days ≥ daily target</div>
+    </div>
+  </div>
+
+  <div class="sb-ttl">Daily Self-Reflection</div>
+  <div class="log-row">
+    <div class="log-item">
+      <label>📊 Exam Confidence (1–10)</label>
+      <input type="range" min="1" max="10" step="1" id="log-confidence" class="conf-slider" oninput="updateExtraLog(); document.getElementById('conf-disp').innerText=this.value;">
+      <div class="log-disp" id="conf-disp" style="color:var(--amber);">5</div>
+    </div>
+    <div class="log-item">
+      <label>😴 Sleep Quality (1–10)</label>
+      <input type="range" min="1" max="10" step="1" id="log-sleep-q" class="conf-slider blue" oninput="updateExtraLog(); document.getElementById('sleep-disp').innerText=this.value;">
+      <div class="log-disp" id="sleep-disp" style="color:var(--blue);">7</div>
+    </div>
+  </div>
+
+  <div class="sb-ttl">ADHD Executive Function</div>
+  <div class="metric-row">
+    <div class="metric-card"><div class="adhd-badge">Switching</div><div class="sb-ttl">Fragmentation</div><div class="metric-big" id="adhd-frag">0.0</div><div class="hs-l">Task changes / hour</div></div>
+    <div class="metric-card"><div class="adhd-badge">Focus</div><div class="sb-ttl">Longest Block</div><div class="metric-big" id="adhd-hyper">0h</div><div class="hs-l">Uninterrupted high-value</div></div>
+    <div class="metric-card"><div class="adhd-badge">Timing</div><div class="sb-ttl">Peak Study Hour</div><div class="metric-big" id="golden-hour-val" style="font-size:14px; color:var(--blue)">--:--</div><div class="hs-l">Most productive time</div></div>
+    <div class="metric-card"><div class="adhd-badge">Affect</div><div class="sb-ttl">Avg Confidence</div><div class="metric-big" id="avg-confidence" style="color:var(--amber)">--</div><div class="hs-l">7-day (tracks mood, not mastery)</div></div>
+  </div>
+
+  <div class="sb-ttl" style="margin-top:4px;">Category Performance</div>
+  <div class="metric-row" id="analysis-extended-grid"></div>
+</div>
+
+</div><!-- .content -->
+</div><!-- .app -->
+
+<!-- QUICK BAR -->
+<div class="quick-bar" id="quick-bar"></div>
+
+<script>
+// ================================================================
+// CONSTANTS
+// ================================================================
+const SK       = 'chronos_im_v3';
+const EXAM_KEY = 'chronos_im_examdate_v3';
+const HIGH_VALUE_IDS = ['deep_study','mcq','cases','osce','viva','revision'];
+const DAY_KEYS = ['sun','mon','tue','wed','thu','fri','sat'];
+
+const WEEKDAY_TPL = {
+  0:'sleep',1:'sleep',2:'sleep',3:'sleep',4:'sleep',5:'sleep',
+  6:'meal',7:'deep_study',8:'deep_study',9:'meal',
+  10:'mcq',11:'mcq',12:'meal',13:'cases',14:'cases',
+  15:'revision',16:'osce',17:'viva',18:'rest',19:'meal',
+  20:'deep_study',21:'deep_study',22:'sleep',23:'sleep'
+};
+const WEEKEND_TPL = {
+  0:'sleep',1:'sleep',2:'sleep',3:'sleep',4:'sleep',5:'sleep',6:'sleep',
+  7:'meal',8:'deep_study',9:'deep_study',10:'mcq',11:'mcq',
+  12:'meal',13:'rest',14:'cases',15:'osce',16:'viva',
+  17:'exercise',18:'meal',19:'deep_study',20:'revision',
+  21:'rest',22:'sleep',23:'sleep'
+};
+const RECOVERY_TPL = {
+  0:'sleep',1:'sleep',2:'sleep',3:'sleep',4:'sleep',5:'sleep',6:'sleep',7:'sleep',
+  8:'meal',9:'revision',10:'revision',11:'rest',12:'meal',
+  13:'revision',14:'rest',15:'exercise',16:'meal',17:'revision',
+  18:'rest',19:'revision',20:'sleep',21:'sleep',22:'sleep',23:'sleep'
+};
+
+function buildDefaultBP() {
+  return {
+    mon:JSON.parse(JSON.stringify(WEEKDAY_TPL)),
+    tue:JSON.parse(JSON.stringify(WEEKDAY_TPL)),
+    wed:JSON.parse(JSON.stringify(WEEKDAY_TPL)),
+    thu:JSON.parse(JSON.stringify(WEEKDAY_TPL)),
+    fri:JSON.parse(JSON.stringify(WEEKDAY_TPL)),
+    sat:JSON.parse(JSON.stringify(WEEKEND_TPL)),
+    sun:JSON.parse(JSON.stringify(WEEKEND_TPL)),
+    recovery:JSON.parse(JSON.stringify(RECOVERY_TPL))
+  };
+}
+
+// Default categories — "rest" is now explicit neutral-positive (type 1), NOT wasted
+const DEFAULT_CATS = [
+  {id:'deep_study',n:'Deep Study',c:'#00b4d8',e:'📚',t:2,target:4},
+  {id:'mcq',       n:'MCQ',       c:'#ffb800',e:'❓',t:2,target:1.5},
+  {id:'cases',     n:'Cases',     c:'#ff5566',e:'🏥',t:2,target:1},
+  {id:'osce',      n:'OSCE',      c:'#bf5af2',e:'🎭',t:2,target:1},
+  {id:'viva',      n:'Viva',      c:'#ff9f0a',e:'🗣️',t:2,target:0.5},
+  {id:'revision',  n:'Revision',  c:'#30d158',e:'🔄',t:2,target:1},
+  {id:'rest',      n:'Rest',      c:'#20c997',e:'🌿',t:1,target:1.5},
+  {id:'sleep',     n:'Sleep',     c:'#1c2f5e',e:'😴',t:1,target:7},
+  {id:'meal',      n:'Meal/Break',c:'#5e3a1c',e:'🍽️',t:1,target:2},
+  {id:'exercise',  n:'Exercise',  c:'#00e676',e:'🏃',t:1,target:0.5},
+  {id:'distract',  n:'Distract',  c:'#37474f',e:'📵',t:3,target:0.5}
+];
+
+const OB_MSGS = [
+  "You don't need motivation. You need one decision. This is it.",
+  "Boards aren't won in a day. They're won in one more hour.",
+  "You've survived harder sessions. One block.",
+  "Future you is counting on present you. Start now.",
+  "Consistency beats intensity. Just show up for this block.",
+  "The best study session is the one that actually happens."
+];
+
+// ================================================================
+// STATE
+// ================================================================
+let allData    = JSON.parse(localStorage.getItem(SK+'_data'))  || {};
+let blueprints = JSON.parse(localStorage.getItem(SK+'_bp'))    || buildDefaultBP();
+let categories = JSON.parse(localStorage.getItem(SK+'_cats'))  || JSON.parse(JSON.stringify(DEFAULT_CATS));
+
+// Migrate old format
+if (!blueprints.mon) {
+  const old = blueprints; blueprints = buildDefaultBP();
+  if (old.weekday)  ['mon','tue','wed','thu','fri'].forEach(k => blueprints[k] = JSON.parse(JSON.stringify(old.weekday)));
+  if (old.weekend)  ['sat','sun'].forEach(k => blueprints[k] = JSON.parse(JSON.stringify(old.weekend)));
+  if (old.recovery) blueprints.recovery = JSON.parse(JSON.stringify(old.recovery));
+}
+
+let currentDay   = new Date();
+let paintCat     = null;
+let isMouseDown  = false;
+let bpMode       = 'mon';
+let activePills  = categories.map(c => c.id);
+let myChart      = null;
+let reviewMode   = false;
+let examRevealed = false;
+let examDate     = localStorage.getItem(EXAM_KEY)
+                   ? new Date(localStorage.getItem(EXAM_KEY))
+                   : (() => { const d=new Date(); d.setDate(d.getDate()+30); return d; })();
+
+// ONE BLOCK timer state
+let obTimerInterval = null;
+let obTimerSeconds  = 3600;
+let obTimerRunning  = false;
+
+// Paint debounce
+let _renderTimer = null, _pendingFn = null;
+
+const getDk = d => d.toISOString().split('T')[0];
+
+function saveAll() {
+  localStorage.setItem(SK+'_data',  JSON.stringify(allData));
+  localStorage.setItem(SK+'_bp',    JSON.stringify(blueprints));
+  localStorage.setItem(SK+'_cats',  JSON.stringify(categories));
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.innerText = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// =======================
+// UTILS
+// =======================
+function fmtHrs(h) {
+  if (h >= 1) return h.toFixed(1)+'h';
+  return Math.round(h*60)+'m';
+}
+
+function catById(id) { return categories.find(c=>c.id===id) || categories[0]; }
+
+function getDayData(d) {
+  const dk = getDk(d);
+  if (!allData[dk]) {
+    allData[dk] = Array(24).fill(null).map((_,i) => ({
+      cat: WEEKDAY_TPL[i],
+      conf: 5,
+      sleepQ: 7,
+      goals: ['','',''],
+      focusRating: null
+    }));
+    saveAll();
+  }
+  return allData[dk];
+}
+
+function getBPForDate(d) {
+  const dayKey = DAY_KEYS[d.getDay()];
+  return blueprints[dayKey] || blueprints.mon;
+}
+
+// =======================
+// SIDEBAR & NAV
+// =======================
+function toggleSidebar() {
+  document.getElementById('main-sidebar').classList.toggle('open');
+}
+
+function closeSidebarOnMobile() {
+  if (window.innerWidth <= 1024) {
+    document.getElementById('main-sidebar').classList.remove('open');
+  }
+}
+
+function setTab(e, tabId) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  e.target.classList.add('active');
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-'+tabId).classList.add('active');
+  if (tabId === 'day') renderDay();
+  if (tabId === 'week') renderWeek();
+  if (tabId === 'ideal') renderIdeal();
+  if (tabId === 'cats') renderCatManager();
+  if (tabId === 'analysis') renderAnalysis();
+  closeSidebarOnMobile();
+}
+
+// =======================
+// CATEGORY PALETTE
+// =======================
+function renderCatPalette() {
+  const container = document.getElementById('cat-pal');
+  container.innerHTML = '';
+  categories.forEach(cat => {
+    const btn = document.createElement('div');
+    btn.className = 'cat-btn' + (paintCat === cat.id ? ' active' : '');
+    btn.onclick = () => { paintCat = cat.id; renderCatPalette(); renderQuickBar(); showToast('Painting: '+cat.n); };
+    btn.innerHTML = `
+      <div class="cb-sw" style="background:${cat.c}"></div>
+      <div style="font-size:9px;">${cat.e} ${cat.n}</div>
+      <div class="cat-stats-mini" id="cat-mini-${cat.id}"></div>
+    `;
+    container.appendChild(btn);
+  });
+}
+
+function renderQuickBar() {
+  const qb = document.getElementById('quick-bar');
+  qb.innerHTML = '';
+  categories.forEach(cat => {
+    const btn = document.createElement('div');
+    btn.className = 'qb-btn' + (paintCat === cat.id ? ' qb-active' : '');
+    btn.onclick = () => { paintCat = cat.id; renderCatPalette(); renderQuickBar(); showToast('Painting: '+cat.n); };
+    btn.innerHTML = `<div style="font-size:18px;">${cat.e}</div><div class="qb-lbl">${cat.n}</div>`;
+    qb.appendChild(btn);
+  });
+}
+
+// =======================
+// DAY GRID RENDERING
+// =======================
+function renderDay() {
+  const grid = document.getElementById('day-grid');
+  grid.innerHTML = '';
+  const data = getDayData(currentDay);
+  const bp = getBPForDate(currentDay);
+  const todayStr = getDk(new Date());
+  const isToday = getDk(currentDay) === todayStr;
+
+  document.getElementById('day-label').innerText = currentDay.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'});
+  document.getElementById('review-toggle-btn').style.display = isToday ? 'none' : 'inline-block';
+  document.getElementById('review-bar').style.display = reviewMode ? 'flex' : 'none';
+
+  // Calculate review score if in review mode
+  if (reviewMode) {
+    let matches = 0, total = 0;
+    data.forEach((b,i) => {
+      if (b.cat && bp[i]) {
+        total++;
+        if (b.cat === bp[i]) matches++;
+      }
+    });
+    const pct = total ? Math.round((matches/total)*100) : 0;
+    document.getElementById('review-score-val').innerText = pct + '%';
+    document.getElementById('review-match-summary').innerText = `${matches}/${total} blocks matched`;
+  }
+
+  for (let i=0; i<24; i++) {
+    const block = document.createElement('div');
+    block.className = 'big-block' + (isToday && i === new Date().getHours() ? ' is-current' : '');
+    
+    const half1 = document.createElement('div');
+    half1.className = 'bb-half';
+    half1.dataset.hour = i;
+    half1.dataset.part = 0;
+    half1.onmousedown = () => startPaint(i, 0);
+    half1.onmouseenter = () => { if (isMouseDown) paint(i, 0); };
+    
+    const half2 = document.createElement('div');
+    half2.className = 'bb-full';
+    half2.style.borderTop = '1px solid rgba(255,255,255,0.02)';
+    half2.dataset.hour = i;
+    half2.dataset.part = 1;
+    half2.onmousedown = () => startPaint(i, 1);
+    half2.onmouseenter = () => { if (isMouseDown) paint(i, 1); };
+
+    const timeLabel = document.createElement('div');
+    timeLabel.className = 'block-time';
+    timeLabel.innerText = (i<10?'0':'')+i+':00';
+    block.appendChild(timeLabel);
+
+    // Blueprint indicator line
+    if (bp[i]) {
+      const bpLine = document.createElement('div');
+      bpLine.className = 'bp-indicator-line';
+      const cat = catById(bp[i]);
+      bpLine.style.background = cat.c;
+      block.appendChild(bpLine);
+    }
+
+    // Mismatch indicator (only in review mode)
+    if (reviewMode && data[i].cat && bp[i] && data[i].cat !== bp[i]) {
+      const mismatch = document.createElement('div');
+      mismatch.className = 'mismatch-indicator';
+      block.appendChild(mismatch);
+    }
+
+    // Match reward
+    if (reviewMode && data[i].cat && bp[i] && data[i].cat === bp[i]) {
+      const reward = document.createElement('div');
+      reward.className = 'match-reward';
+      reward.innerText = '✓';
+      block.appendChild(reward);
+    }
+
+    block.appendChild(half1);
+    block.appendChild(half2);
+    grid.appendChild(block);
+    updateBlockVisual(i, 0);
+    updateBlockVisual(i, 1);
+  }
+
+  updateDayStats();
+}
+
+function startPaint(hour, part) {
+  isMouseDown = true;
+  if (!paintCat) {
+    paintCat = categories[0].id;
+    renderCatPalette();
+    renderQuickBar();
+  }
+  paint(hour, part);
+}
+
+function paint(hour, part) {
+  if (!paintCat) return;
+  const dk = getDk(currentDay);
+  if (!allData[dk]) allData[dk] = Array(24).fill(null).map((_,i) => ({cat:WEEKDAY_TPL[i],conf:5,sleepQ:7,goals:['','',''],focusRating:null}));
+  
+  const idx = part === 0 ? 0 : 1;
+  allData[dk][hour].cat = paintCat;
+  saveAll();
+  updateBlockVisual(hour, part);
+  updateDayStats();
+  updateCatMiniStats();
+}
+
+function updateBlockVisual(hour, part) {
+  const dk = getDk(currentDay);
+  const data = allData[dk];
+  if (!data || !data[hour]) return;
+  
+  const grid = document.getElementById('day-grid');
+  const blocks = grid.children;
+  if (!blocks[hour]) return;
+  
+  const cell = part === 0 ? blocks[hour].querySelector('.bb-half') : blocks[hour].querySelector('.bb-full');
+  if (!cell) return;
+  
+  const cat = catById(data[hour].cat);
+  cell.style.background = cat.c + '33';
+  cell.innerHTML = `<span style="font-size:16px;">${cat.e}</span>`;
+}
+
+function updateDayStats() {
+  const dk = getDk(currentDay);
+  const data = allData[dk];
+  if (!data) return;
+
+  // Count context switches
+  let switches = 0;
+  for (let i=1; i<24; i++) {
+    if (data[i].cat && data[i-1].cat && data[i].cat !== data[i-1].cat) switches++;
+  }
+  document.getElementById('switching-cost-val').innerText = switches;
+
+  // Update goal progress
+  let totalHrs = 0;
+  data.forEach(b => {
+    const cat = catById(b.cat);
+    if (cat.t === 2) totalHrs += 1;
+  });
+
+  // Adaptive goal based on 7-day average
+  let avgGoal = 8;
+  let sum = 0, count = 0;
+  for (let i=1; i<=7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dd = allData[getDk(d)];
+    if (dd) {
+      let h = 0;
+      dd.forEach(b => { const c = catById(b.cat); if (c.t===2) h++; });
+      sum += h;
+      count++;
+    }
+  }
+  if (count > 0) avgGoal = Math.max(4, Math.min(12, sum/count));
+
+  const remaining = Math.max(0, avgGoal - totalHrs);
+  document.getElementById('goal-countdown-val').innerText = remaining.toFixed(1) + 'h left';
+  document.getElementById('goal-basis-txt').innerText = `Based on ${count}-day avg: ${avgGoal.toFixed(1)}h`;
+  
+  const pct = Math.min(100, (totalHrs / avgGoal) * 100);
+  document.getElementById('goal-progress-bar').style.width = pct + '%';
+
+  // Update focus rating buttons
+  const fr = data[new Date().getHours()]?.focusRating;
+  ['poor','ok','good'].forEach(r => {
+    const btn = document.getElementById('fr-'+r);
+    if (fr === r) btn.classList.add('rated');
+    else btn.classList.remove('rated');
+  });
+}
+
+// =======================
+// WEEK VIEW
+// =======================
+function renderWeek() {
+  const container = document.getElementById('weekly-view-container');
+  container.innerHTML = '';
+  
+  for (let i=6; i>=0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const col = document.createElement('div');
+    col.className = 'weekly-col';
+    
+    const dk = getDk(d);
+    const data = allData[dk];
+    const dayName = d.toLocaleDateString('en-US',{weekday:'short'});
+    const dayNum = d.getDate();
+    
+    let hv = 0;
+    if (data) {
+      data.forEach(b => { const c = catById(b.cat); if (c.t===2) hv++; });
+    }
+    
+    col.innerHTML = `
+      <div style="font-size:8px; opacity:0.4; margin-bottom:4px;">${dayName} ${dayNum}</div>
+      <div style="height:120px; background:rgba(255,255,255,0.02); border:1px solid var(--border); border-radius:8px; position:relative; overflow:hidden;">
+        ${data ? data.map((b,h) => {
+          const c = catById(b.cat);
+          return `<div style="position:absolute; left:0; right:0; top:${h*5}px; height:5px; background:${c.c}44;"></div>`;
+        }).join('') : ''}
+      </div>
+      <div style="font-size:11px; font-weight:bold; color:var(--amber); margin-top:4px;">${hv.toFixed(1)}h</div>
+    `;
+    container.appendChild(col);
+  }
+}
+
+// =======================
+// IDEAL DAY / BLUEPRINT
+// =======================
+function renderIdeal() {
+  const grid = document.getElementById('ideal-grid');
+  grid.innerHTML = '';
+  const bp = blueprints[bpMode];
+  
+  for (let i=0; i<24; i++) {
+    const block = document.createElement('div');
+    block.className = 'big-block';
+    
+    const half1 = document.createElement('div');
+    half1.className = 'bb-half';
+    half1.dataset.bpHour = i;
+    half1.dataset.bpPart = 0;
+    half1.onclick = () => setBPBlock(i, 0);
+    
+    const half2 = document.createElement('div');
+    half2.className = 'bb-full';
+    half2.style.borderTop = '1px solid rgba(255,255,255,0.02)';
+    half2.dataset.bpHour = i;
+    half2.dataset.bpPart = 1;
+    half2.onclick = () => setBPBlock(i, 1);
+    
+    const timeLabel = document.createElement('div');
+    timeLabel.className = 'block-time';
+    timeLabel.innerText = (i<10?'0':'')+i+':00';
+    block.appendChild(timeLabel);
+    block.appendChild(half1);
+    block.appendChild(half2);
+    grid.appendChild(block);
+    updateBPBlockVisual(i, 0);
+    updateBPBlockVisual(i, 1);
+  }
+  
+  // Update day buttons
+  ['mon','tue','wed','thu','fri','sat','sun','recovery'].forEach(day => {
+    const btn = document.getElementById('bpbtn-'+day);
+    if (bpMode === day) btn.classList.add('active');
+    else btn.classList.remove('active');
+  });
+}
+
+function setBPMode(mode) {
+  bpMode = mode;
+  renderIdeal();
+}
+
+function setBPBlock(hour, part) {
+  // Cycle through categories
+  const current = blueprints[bpMode][hour];
+  let idx = categories.findIndex(c => c.id === current);
+  idx = (idx + 1) % categories.length;
+  blueprints[bpMode][hour] = categories[idx].id;
+  saveAll();
+  updateBPBlockVisual(hour, part);
+}
+
+function updateBPBlockVisual(hour, part) {
+  const grid = document.getElementById('ideal-grid');
+  const blocks = grid.children;
+  if (!blocks[hour]) return;
+  
+  const cell = part === 0 ? blocks[hour].querySelector('.bb-half') : blocks[hour].querySelector('.bb-full');
+  const cat = catById(blueprints[bpMode][hour]);
+  cell.style.background = cat.c + '33';
+  cell.innerHTML = `<span style="font-size:16px;">${cat.e}</span>`;
+}
+
+function copyBPToWeekdays() {
+  const src = blueprints[bpMode];
+  ['mon','tue','wed','thu','fri'].forEach(day => {
+    blueprints[day] = JSON.parse(JSON.stringify(src));
+  });
+  saveAll();
+  showToast('Copied to Mon-Fri');
+}
+
+// =======================
+// CATEGORY MANAGER
+// =======================
+function renderCatManager() {
+  const list = document.getElementById('cat-manager-list');
+  list.innerHTML = '';
+  
+  categories.forEach((cat, idx) => {
+    const row = document.createElement('div');
+    row.className = 'cat-editor-row';
+    row.innerHTML = `
+      <input type="color" value="${cat.c}" onchange="updateCat(${idx},'c',this.value)" style="width:36px;height:28px;border:none;background:transparent;cursor:pointer;">
+      <input class="cat-input" value="${cat.n}" onchange="updateCat(${idx},'n',this.value)">
+      <input class="cat-input" value="${cat.e}" onchange="updateCat(${idx},'e',this.value)" style="text-align:center;">
+      <select class="cat-input" onchange="updateCat(${idx},'t',this.value)" style="background:rgba(0,0,0,0.3);">
+        <option value="1" ${cat.t===1?'selected':''}>Type 1</option>
+        <option value="2" ${cat.t===2?'selected':''}>Type 2 (HV)</option>
+        <option value="3" ${cat.t===3?'selected':''}>Type 3</option>
+      </select>
+      <input class="cat-input" type="number" step="0.5" value="${cat.target}" onchange="updateCat(${idx},'target',this.value)">
+      <button class="btn danger" style="padding:4px 8px;" onclick="delCat(${idx})">×</button>
+    `;
+    list.appendChild(row);
+  });
+}
+
+function addCategory() {
+  categories.push({id:'cat_'+Date.now(),n:'New Cat',c:'#888888',e:'📌',t:1,target:1});
+  saveAll();
+  renderCatManager();
+  renderCatPalette();
+  renderQuickBar();
+}
+
+function updateCat(idx, field, value) {
+  if (field === 't' || field === 'target') value = parseFloat(value);
+  categories[idx][field] = value;
+  saveAll();
+  renderCatPalette();
+  renderQuickBar();
+  if (document.getElementById('panel-day').classList.contains('active')) renderDay();
+}
+
+function delCat(idx) {
+  if (categories.length <= 3) { showToast('Need at least 3 categories'); return; }
+  categories.splice(idx, 1);
+  saveAll();
+  renderCatManager();
+  renderCatPalette();
+  renderQuickBar();
+}
+
+// =======================
+// ANALYSIS & INSIGHTS
+// =======================
+let chartRange = 7;
+
+function renderAnalysis() {
+  renderChart();
+  renderWeeklyInsights();
+  renderADHDMetrics();
+  renderCatPerformance();
+}
+
+function renderChart() {
+  const ctx = document.getElementById('trendChart').getContext('2d');
+  
+  // Gather data for last N days
+  const labels = [];
+  const datasets = [];
+  const colors = {};
+  
+  categories.forEach(c => { colors[c.id] = c.c; });
+  
+  for (let i=chartRange-1; i>=0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    labels.push(d.toLocaleDateString('en-US',{weekday:'short',month:'numeric',day:'numeric'}));
+  }
+  
+  categories.filter(c => activePills.includes(c.id)).forEach(cat => {
+    const data = [];
+    for (let i=chartRange-1; i>=0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dk = getDk(d);
+      const dd = allData[dk];
+      let hrs = 0;
+      if (dd) {
+        dd.forEach(b => { if (b.cat === cat.id) hrs++; });
+      }
+      data.push(hrs);
+    }
+    datasets.push({
+      label: cat.n,
+      data: data,
+      borderColor: cat.c,
+      backgroundColor: cat.c + '22',
+      fill: true,
+      tension: 0.3
+    });
+  });
+  
+  if (myChart) myChart.destroy();
+  
+  myChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y.toFixed(1) + 'h'
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: 'rgba(255,255,255,0.4)', font: {size:9} }, grid: {color:'rgba(255,255,255,0.05)'} },
+        y: { ticks: { color: 'rgba(255,255,255,0.4)', font: {size:9} }, grid: {color:'rgba(255,255,255,0.05)'} }
+      }
+    }
+  });
+  
+  // Update pills
+  const pillsContainer = document.getElementById('chart-pills');
+  pillsContainer.innerHTML = '';
+  categories.forEach(cat => {
+    const pill = document.createElement('div');
+    pill.className = 'pill' + (activePills.includes(cat.id) ? ' active' : '');
+    pill.style.borderColor = cat.c;
+    pill.style.color = cat.c;
+    pill.innerText = cat.n;
+    pill.onclick = () => {
+      const idx = activePills.indexOf(cat.id);
+      if (idx >= 0) activePills.splice(idx, 1);
+      else activePills.push(cat.id);
+      renderChart();
+    };
+    pillsContainer.appendChild(pill);
+  });
+  
+  document.getElementById('chart-range-lbl').innerText = chartRange + ' days';
+  document.getElementById('chart-next-btn').style.visibility = chartRange > 7 ? 'visible' : 'hidden';
+}
+
+function shiftChart(dir) {
+  chartRange = Math.max(7, Math.min(30, chartRange - dir * 7));
+  renderChart();
+}
+
+function renderWeeklyInsights() {
+  // This week's total
+  let thisWeekHrs = 0, lastWeekHrs = 0;
+  const now = new Date();
+  const dayOfWeek = now.getDay();
+  
+  // This week (from Monday)
+  for (let i=0; i<=dayOfWeek; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - (dayOfWeek - i));
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd) dd.forEach(b => { const c = catById(b.cat); if (c.t===2) thisWeekHrs++; });
+  }
+  
+  // Last week
+  for (let i=0; i<7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - dayOfWeek - 7 - i);
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd) dd.forEach(b => { const c = catById(b.cat); if (c.t===2) lastWeekHrs++; });
+  }
+  
+  document.getElementById('wi-total-hrs').innerText = thisWeekHrs.toFixed(1) + 'h';
+  const diff = thisWeekHrs - lastWeekHrs;
+  document.getElementById('wi-vs-last').innerText = 'vs last week: ' + (diff>=0?'+':'') + diff.toFixed(1) + 'h';
+  
+  // Best day this week
+  let bestDay = '—', bestHrs = 0;
+  for (let i=0; i<=dayOfWeek; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - (dayOfWeek - i));
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd) {
+      let h = 0;
+      dd.forEach(b => { const c = catById(b.cat); if (c.t===2) h++; });
+      if (h > bestHrs) { bestHrs = h; bestDay = d.toLocaleDateString('en-US',{weekday:'short'}); }
+    }
+  }
+  document.getElementById('wi-best-day').innerText = bestDay;
+  document.getElementById('wi-best-hrs').innerText = bestHrs.toFixed(1) + 'h peak';
+  
+  // Momentum score (weighted average of last 7 days)
+  let momentum = 0;
+  const weights = [1, 1.2, 1.4, 1.6, 1.8, 2, 2.2];
+  for (let i=0; i<7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk = getDk(d);
+    const dd = allData[dk];
+    let h = 0;
+    if (dd) dd.forEach(b => { const c = catById(b.cat); if (c.t===2) h++; });
+    momentum += h * weights[i];
+  }
+  momentum = momentum / weights.reduce((a,b)=>a+b,0) * 10;
+  document.getElementById('wi-momentum').innerText = momentum.toFixed(0);
+  
+  // Consistency
+  let consistentDays = 0;
+  for (let i=0; i<7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd) {
+      let h = 0;
+      dd.forEach(b => { const c = catById(b.cat); if (c.t===2) h++; });
+      if (h >= 6) consistentDays++;
+    }
+  }
+  document.getElementById('wi-consistency').innerText = consistentDays + '/7';
+}
+
+function renderADHDMetrics() {
+  // Fragmentation (switches per hour)
+  let totalSwitches = 0, totalHrs = 0;
+  for (let i=0; i<7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd) {
+      for (let j=1; j<24; j++) {
+        if (dd[j].cat && dd[j-1].cat && dd[j].cat !== dd[j-1].cat) totalSwitches++;
+      }
+      dd.forEach(b => { const c = catById(b.cat); if (c.t===2) totalHrs++; });
+    }
+  }
+  document.getElementById('adhd-frag').innerText = totalHrs > 0 ? (totalSwitches/totalHrs).toFixed(1) : '0.0';
+  
+  // Longest uninterrupted block
+  let longest = 0, current = 0;
+  for (let i=0; i<7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd) {
+      for (let j=0; j<24; j++) {
+        const c = catById(dd[j].cat);
+        if (c.t === 2) { current++; longest = Math.max(longest, current); }
+        else current = 0;
+      }
+    }
+  }
+  document.getElementById('adhd-hyper').innerText = longest + 'h';
+  
+  // Peak hour
+  const hourCounts = Array(24).fill(0);
+  for (let i=0; i<7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd) {
+      for (let h=0; h<24; h++) {
+        const c = catById(dd[h].cat);
+        if (c.t === 2) hourCounts[h]++;
+      }
+    }
+  }
+  const peakHour = hourCounts.indexOf(Math.max(...hourCounts));
+  document.getElementById('golden-hour-val').innerText = (peakHour<10?'0':'')+peakHour+':00';
+  
+  // Average confidence
+  let confSum = 0, confCount = 0;
+  for (let i=0; i<7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd && dd[0]) {
+      confSum += dd[0].conf || 5;
+      confCount++;
+    }
+  }
+  document.getElementById('avg-confidence').innerText = confCount > 0 ? (confSum/confCount).toFixed(1) : '--';
+}
+
+function renderCatPerformance() {
+  const grid = document.getElementById('analysis-extended-grid');
+  grid.innerHTML = '';
+  
+  categories.filter(c => c.t === 2).forEach(cat => {
+    let total = 0;
+    for (let i=0; i<7; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dk = getDk(d);
+      const dd = allData[dk];
+      if (dd) dd.forEach(b => { if (b.cat === cat.id) total++; });
+    }
+    
+    const card = document.createElement('div');
+    card.className = 'metric-card';
+    card.innerHTML = `
+      <div class="sb-ttl" style="color:${cat.c}">${cat.e} ${cat.n}</div>
+      <div class="metric-big" style="color:${cat.c}">${total.toFixed(1)}h</div>
+      <div class="hs-l">7-day total</div>
+      <div style="font-size:7.5px; opacity:0.35; margin-top:4px;">Target: ${cat.target}h/day</div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function updateExtraLog() {
+  const dk = getDk(currentDay);
+  if (!allData[dk]) return;
+  allData[dk][0].conf = parseInt(document.getElementById('log-confidence').value);
+  allData[dk][0].sleepQ = parseInt(document.getElementById('log-sleep-q').value);
+  saveAll();
+}
+
+// =======================
+// ONE BLOCK MODE
+// =======================
+function openOneBlock() {
+  const now = new Date();
+  const hour = now.getHours();
+  const nextHour = (hour + 1) % 24;
+  const bp = getBPForDate(now);
+  const cat = catById(bp[hour]);
+  
+  document.getElementById('ob-hour-disp').innerText = hour+':00 – '+nextHour+':00';
+  document.getElementById('ob-cat-txt').innerText = cat.n;
+  document.getElementById('ob-next-txt').innerText = 'Next: ' + catById(bp[nextHour]).n;
+  document.getElementById('ob-msg-txt').innerText = OB_MSGS[Math.floor(Math.random()*OB_MSGS.length)];
+  document.getElementById('ob-timer').innerText = '60:00';
+  document.getElementById('ob-timer').classList.remove('running');
+  document.getElementById('ob-start-btn').style.display = 'block';
+  document.getElementById('ob-stop-btn').style.display = 'none';
+  
+  obTimerRunning = false;
+  obTimerSeconds = 3600;
+  if (obTimerInterval) clearInterval(obTimerInterval);
+  
+  document.getElementById('ob-overlay').classList.add('open');
+}
+
+function closeOneBlock() {
+  document.getElementById('ob-overlay').classList.remove('open');
+  if (obTimerInterval) clearInterval(obTimerInterval);
+}
+
+function obStartStudy() {
+  obTimerRunning = true;
+  document.getElementById('ob-start-btn').style.display = 'none';
+  document.getElementById('ob-stop-btn').style.display = 'block';
+  document.getElementById('ob-timer').classList.add('running');
+  
+  obTimerInterval = setInterval(() => {
+    obTimerSeconds--;
+    const m = Math.floor(obTimerSeconds / 60);
+    const s = obTimerSeconds % 60;
+    document.getElementById('ob-timer').innerText = (m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+    
+    if (obTimerSeconds <= 0) {
+      clearInterval(obTimerInterval);
+      document.getElementById('ob-timer').innerText = '00:00';
+      document.getElementById('ob-timer').classList.remove('running');
+      document.getElementById('ob-stop-btn').style.display = 'none';
+      showToast('Block complete! Great work.');
+      
+      // Auto-log this hour
+      const now = new Date();
+      const dk = getDk(now);
+      const h = now.getHours();
+      if (!allData[dk]) allData[dk] = Array(24).fill(null).map((_,i) => ({cat:WEEKDAY_TPL[i],conf:5,sleepQ:7,goals:['','',''],focusRating:null}));
+      allData[dk][h].cat = document.getElementById('ob-cat-txt').innerText;
+      saveAll();
+    }
+  }, 1000);
+}
+
+function obStopTimer() {
+  if (obTimerInterval) clearInterval(obTimerInterval);
+  obTimerRunning = false;
+  document.getElementById('ob-timer').classList.remove('running');
+  document.getElementById('ob-start-btn').style.display = 'block';
+  document.getElementById('ob-stop-btn').style.display = 'none';
+}
+
+// =======================
+// EXAM DATE & COUNTDOWN
+// =======================
+function toggleExamReveal() {
+  examRevealed = !examRevealed;
+  const el = document.getElementById('exam-cd-hdr');
+  el.classList.toggle('revealed', examRevealed);
+  
+  if (examRevealed) {
+    const now = new Date();
+    const diff = Math.ceil((examDate - now) / (1000*60*60*24));
+    el.innerText = 'D-' + diff;
+  } else {
+    el.innerText = 'D-?';
+  }
+}
+
+function toggleExamDatePicker() {
+  const row = document.getElementById('exam-date-row');
+  row.style.display = row.style.display === 'none' ? 'block' : 'none';
+  document.getElementById('exam-date-input').value = examDate.toISOString().split('T')[0];
+}
+
+function applyExamDate() {
+  const val = document.getElementById('exam-date-input').value;
+  if (val) {
+    examDate = new Date(val);
+    localStorage.setItem(EXAM_KEY, examDate.toISOString());
+    showToast('Exam date saved');
+    toggleExamDatePicker();
+    updateExamCountdown();
+  }
+}
+
+function updateExamCountdown() {
+  const now = new Date();
+  const diff = examDate - now;
+  const days = Math.floor(diff / (1000*60*60*24));
+  const hrs = Math.floor((diff % (1000*60*60*24)) / (1000*60*60));
+  const mins = Math.floor((diff % (1000*60*60)) / (1000*60));
+  const secs = Math.floor((diff % (1000*60)) / 1000);
+  
+  document.getElementById('countdown-clock').innerText = 
+    (days<10?'0'+days:days)+'d '+(hrs<10?'0'+hrs:hrs)+'h '+(mins<10?'0'+mins:mins)+'m '+(secs<10?'0'+secs:secs)+'s';
+}
+
+// =======================
+// GOALS
+// =======================
+function saveGoals() {
+  const dk = getDk(currentDay);
+  if (!allData[dk]) allData[dk] = Array(24).fill(null).map((_,i) => ({cat:WEEKDAY_TPL[i],conf:5,sleepQ:7,goals:['','',''],focusRating:null}));
+  
+  allData[dk][0].goals = [
+    document.getElementById('goal-1').value,
+    document.getElementById('goal-2').value,
+    document.getElementById('goal-3').value
+  ];
+  saveAll();
+}
+
+function loadGoals() {
+  const dk = getDk(currentDay);
+  const data = allData[dk];
+  if (data && data[0] && data[0].goals) {
+    document.getElementById('goal-1').value = data[0].goals[0] || '';
+    document.getElementById('goal-2').value = data[0].goals[1] || '';
+    document.getElementById('goal-3').value = data[0].goals[2] || '';
+  } else {
+    document.getElementById('goal-1').value = '';
+    document.getElementById('goal-2').value = '';
+    document.getElementById('goal-3').value = '';
+  }
+}
+
+// =======================
+// FOCUS RATING
+// =======================
+function rateFocus(rating) {
+  const dk = getDk(currentDay);
+  if (!allData[dk]) allData[dk] = Array(24).fill(null).map((_,i) => ({cat:WEEKDAY_TPL[i],conf:5,sleepQ:7,goals:['','',''],focusRating:null}));
+  
+  const now = new Date();
+  allData[dk][now.getHours()].focusRating = rating;
+  saveAll();
+  
+  ['poor','ok','good'].forEach(r => {
+    const btn = document.getElementById('fr-'+r);
+    if (r === rating) btn.classList.add('rated');
+    else btn.classList.remove('rated');
+  });
+  
+  showToast('Focus rated: ' + rating);
+}
+
+// =======================
+// REVIEW MODE
+// =======================
+function toggleReviewMode() {
+  reviewMode = !reviewMode;
+  renderDay();
+  showToast(reviewMode ? 'Review mode ON' : 'Review mode OFF');
+}
+
+// =======================
+// DAY NAVIGATION
+// =======================
+function changeDay(delta) {
+  currentDay.setDate(currentDay.getDate() + delta);
+  renderDay();
+  loadGoals();
+}
+
+// =======================
+// DATA IMPORT/EXPORT
+// =======================
+function exportData() {
+  const data = {
+    allData,
+    blueprints,
+    categories,
+    examDate: examDate.toISOString()
+  };
+  const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'chronos-backup.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Data exported');
+}
+
+function importDataTrigger() {
+  document.getElementById('import-file-input').click();
+}
+
+function handleImport(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      allData = data.allData || {};
+      blueprints = data.blueprints || buildDefaultBP();
+      categories = data.categories || JSON.parse(JSON.stringify(DEFAULT_CATS));
+      if (data.examDate) {
+        examDate = new Date(data.examDate);
+        localStorage.setItem(EXAM_KEY, examDate.toISOString());
+      }
+      saveAll();
+      renderAll();
+      showToast('Data imported successfully');
+    } catch (err) {
+      showToast('Invalid file format');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function fullReset() {
+  if (confirm('Reset ALL data? This cannot be undone.')) {
+    localStorage.removeItem(SK+'_data');
+    localStorage.removeItem(SK+'_bp');
+    localStorage.removeItem(SK+'_cats');
+    allData = {};
+    blueprints = buildDefaultBP();
+    categories = JSON.parse(JSON.stringify(DEFAULT_CATS));
+    renderAll();
+    showToast('Full reset complete');
+  }
+}
+
+// =======================
+// MOMENTUM CALCULATION
+// =======================
+function updateMomentumDisplay() {
+  // Calculate 7-day momentum
+  let momentum = 0;
+  const weights = [1, 1.2, 1.4, 1.6, 1.8, 2, 2.2];
+  let prevTotal = 0, currTotal = 0;
+  
+  for (let i=0; i<7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dk = getDk(d);
+    const dd = allData[dk];
+    let h = 0;
+    if (dd) dd.forEach(b => { const c = catById(b.cat); if (c.t===2) h++; });
+    
+    momentum += h * weights[i];
+    if (i === 0) currTotal = h;
+    if (i === 1) prevTotal = h;
+  }
+  
+  momentum = momentum / weights.reduce((a,b)=>a+b,0) * 10;
+  
+  // Header display
+  document.getElementById('hdr-momentum').innerText = momentum.toFixed(0);
+  document.getElementById('sb-momentum-val').innerText = momentum.toFixed(0);
+  
+  // Direction arrow
+  const arrow = document.getElementById('hdr-arrow');
+  const badge = document.getElementById('direction-badge');
+  
+  if (currTotal > prevTotal + 0.5) {
+    arrow.innerText = '↑';
+    arrow.style.color = 'var(--green)';
+    badge.className = 'direction-badge dir-up';
+    badge.innerText = '↑ Gaining momentum';
+  } else if (currTotal < prevTotal - 0.5) {
+    arrow.innerText = '↓';
+    arrow.style.color = 'var(--amber)';
+    badge.className = 'direction-badge dir-down';
+    badge.innerText = '↓ Losing momentum';
+  } else {
+    arrow.innerText = '→';
+    arrow.style.color = 'var(--blue)';
+    badge.className = 'direction-badge dir-flat';
+    badge.innerText = '→ Holding steady';
+  }
+  
+  // Momentum bar
+  const maxMomentum = 100;
+  const pct = Math.min(100, (momentum / maxMomentum) * 100);
+  document.getElementById('momentum-bar').style.width = pct + '%';
+  
+  // Weekly insights momentum
+  document.getElementById('wi-momentum').innerText = momentum.toFixed(0);
+}
+
+function updateCatMiniStats() {
+  categories.forEach(cat => {
+    const today = getDk(new Date());
+    const dd = allData[today];
+    let hrs = 0;
+    if (dd) dd.forEach(b => { if (b.cat === cat.id) hrs++; });
+    
+    const el = document.getElementById('cat-mini-'+cat.id);
+    if (el) el.innerText = hrs.toFixed(1)+'h';
+  });
+}
+
+// =======================
+// INITIALIZATION
+// =======================
+function renderAll() {
+  renderCatPalette();
+  renderQuickBar();
+  renderDay();
+  loadGoals();
+  updateMomentumDisplay();
+  updateCatMiniStats();
+  updateExamCountdown();
+  
+  // Update header stats
+  let totalHrs = 0, totalDays = 0;
+  Object.keys(allData).forEach(dk => {
+    const dd = allData[dk];
+    if (dd) {
+      totalDays++;
+      dd.forEach(b => { const c = catById(b.cat); if (c.t===2) totalHrs++; });
+    }
+  });
+  document.getElementById('hs-hrs').innerText = totalHrs.toFixed(0);
+  document.getElementById('hs-days').innerText = totalDays;
+  
+  // Week hours in header
+  let weekHrs = 0;
+  const now = new Date();
+  const dow = now.getDay();
+  for (let i=0; i<=dow; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - (dow - i));
+    const dk = getDk(d);
+    const dd = allData[dk];
+    if (dd) dd.forEach(b => { const c = catById(b.cat); if (c.t===2) weekHrs++; });
+  }
+  document.getElementById('hdr-week-hrs').innerText = weekHrs.toFixed(0) + 'h';
+}
+
+// Mouse up handler
+document.addEventListener('mouseup', () => { isMouseDown = false; });
+
+// Prevent default drag behavior
+document.addEventListener('dragstart', e => e.preventDefault());
+
+// Initialize
+renderAll();
+setInterval(updateExamCountdown, 1000);
+
+</script>
+</body>
+</html>
